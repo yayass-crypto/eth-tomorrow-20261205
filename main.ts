@@ -17,6 +17,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const call = JSON.parse(readFileSync(join(import.meta.dirname, 'call.json'), 'utf8'));
+// The shipped call must be well-formed: a non-empty forecast string plus
+// the note recording when its price was chosen (build time vs submit time).
+if (typeof call.forecast !== 'string' || call.forecast.length === 0) {
+  throw new Error('call.json must carry a non-empty forecast string');
+}
+if (typeof call.note !== 'string' || call.note.length === 0) {
+  throw new Error('call.json must carry a note recording when the call was chosen');
+}
 const FORECAST = call.forecast;
 
 // The forecast, picked by mock-judge round-robin (Groq gpt-oss-120b
@@ -45,4 +53,16 @@ if (written.includes('\n') || written.includes('\r') || written.charCodeAt(0) ==
 }
 if (written.trim() !== written) {
   throw new Error('entry.txt must not start or end with whitespace');
+}
+// No control characters and no double spaces: the gate counts characters,
+// and stray bytes or padding would change what the judge reads.
+if (/[\u0000-\u001f\u007f]/.test(written)) {
+  throw new Error('entry.txt must not contain control characters');
+}
+if (written.includes('  ')) {
+  throw new Error('entry.txt must not contain double spaces');
+}
+// UTF-8 sanity: byte length is never smaller than character length.
+if (Buffer.byteLength(written, 'utf8') < written.length) {
+  throw new Error('entry.txt byte length is inconsistent with its character length');
 }
